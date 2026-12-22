@@ -151,23 +151,69 @@ Portfolio-Optimization-Project/
 ├── outputs/
 │   ├── portfolio_dashboard.png
 │   └── solver_benchmark.png
+├── gui.py               # Simple zero-dependency desktop UI (tkinter)
 ├── main.py              # CLI entry point
 ├── portfolio_optimization.ipynb  # Interactive walkthrough & benchmark notebook
 ├── pyproject.toml
 └── requirements.txt
 ```
 
-## Quick Start
+## How to Operate (Step-by-Step Guide)
 
+### 0. One-Time Setup
 ```bash
+git clone https://github.com/zen-code11/Portfolio-Optimization-Project.git
+cd Portfolio-Optimization-Project
 pip install -r requirements.txt
+```
 
-# Run with live NSE data (cached in data/prices_cache.csv after first download)
-python main.py --budget 100000 --target-return 0.18 --max-risk 0.22 --max-weight 0.25 --top-k 12
+### Option 1: Desktop App (Easiest — No CLI Flags Needed)
+```bash
+python gui.py
+```
+1. Fill in your **Budget**, **Target Return (%)**, **Max Risk / Volatility (%)**, **Max Weight / Asset (%)**, **Top K** assets to select from the 45-asset pool, and **Risk-Free Rate (%)**.
+2. Choose a **Lookback Period** (`6mo`, `12mo`, `2y`, `5y`).
+3. Leave **"Use synthetic data (offline demo)"** checked to test instantly without internet, or **uncheck it** to download live NSE market prices (automatically cached in `data/prices_cache.csv`).
+4. Click **Run Optimization** to view the summary metrics, solver parity, and whole-share allocation table.
+5. Click **Open Saved Dashboard Chart** to view the generated 4-panel matplotlib dashboard (`outputs/portfolio_dashboard.png`).
 
-# Run offline using correlated synthetic market data
+### Option 2: Command Line (`main.py`)
+```bash
+# Offline demo with default settings
 python main.py --synthetic
 
-# Run unit & solver-parity tests
+# Live NSE market data with custom inputs
+python main.py --budget 100000 --target-return 0.18 --max-risk 0.22 --max-weight 0.25 --top-k 12 --period 12mo
+
+# Force fresh download (ignore cached CSV)
+python main.py --refresh
+
+# Print terminal table only (skip saving PNG charts)
+python main.py --synthetic --no-plots
+```
+
+| Flag | Default | What It Controls |
+| :--- | :---: | :--- |
+| `--budget` | `100000` | Total investment amount in Rs |
+| `--target-return` | `0.18` | Minimum expected annual return (`0.18` = 18%) |
+| `--max-risk` | `0.22` | Maximum annual volatility budget (`0.22` = 22%) |
+| `--max-weight` | `0.25` | Cap on any single asset (`0.25` = 25%) |
+| `--top-k` | `12` | Number of assets chosen from the 45-asset pool |
+| `--risk-free` | `0.065` | Risk-free rate used for Sharpe ratio (`0.065` = 6.5%) |
+| `--period` | `12mo` | Historical lookback window (`6mo`, `12mo`, `2y`, `5y`) |
+| `--pca-components` | auto | Fixed PCA factor count (auto picks ≥85% variance) |
+| `--refresh` | off | Re-download fresh NSE prices instead of using cache |
+| `--synthetic` | off | Run offline with correlated synthetic market data |
+
+### Option 3: Interactive Notebook (`portfolio_optimization.ipynb`)
+Open `portfolio_optimization.ipynb` in Jupyter or VS Code, edit the parameter block in cell 1 (flip `USE_SYNTHETIC = False` for live NSE data), and click **Run All** to inspect inline charts, PCA scree plot, and the solver scaling benchmark.
+
+### Run Automated Tests
+```bash
 pytest -v
 ```
+
+### Quick Troubleshooting
+- **"Target return / max weight constraints are infeasible":** Lower `--target-return`, increase `--max-weight`, or increase `--top-k` so the optimizer has enough high-return assets to clear the target.
+- **Slow or empty `yfinance` download:** Check your internet connection, retry with `--refresh`, or use `--synthetic` / the GUI offline checkbox.
+- **Changing the asset pool:** Edit `CANDIDATE_POOL` in `src/data.py` to add or remove NSE tickers.
