@@ -90,7 +90,6 @@ def test_end_to_end_pipeline_synthetic() -> None:
         stats=stats,
         budget=100000.0,
         target_return=0.18,
-        max_risk=0.25,
         max_weight=0.25,
         top_k=12,
         benchmark_naive=True,
@@ -100,6 +99,8 @@ def test_end_to_end_pipeline_synthetic() -> None:
     assert report.wolfe_naive is not None
     assert report.wolfe_naive.status == "optimal"
     assert report.meets_target
+    assert report.risk_explanation.diversification_benefit_pct > 0.0
+    assert report.risk_explanation.risk_label in ("Low", "Moderate", "High")
     assert report.scipy_cmp.variance_diff < 1e-6
     assert report.leftover_cash >= 0.0
     assert len(report.selection.assets) == 12

@@ -12,26 +12,23 @@ from .data import MarketStats
 from .optimizer import PortfolioReport, compute_efficient_frontier
 
 
-def save_report_charts(
+def build_report_figure(
     report: PortfolioReport,
     stats: MarketStats,
-    output_dir: Path | str = "outputs",
-) -> Path:
-    """Generate and save a 2x2 summary dashboard to `outputs/portfolio_dashboard.png`."""
-    out_path = Path(output_dir)
-    out_path.mkdir(parents=True, exist_ok=True)
-    save_file = out_path / "portfolio_dashboard.png"
-
+    figsize: tuple[float, float] = (15, 11),
+) -> plt.Figure:
+    """Build the 2x2 summary dashboard matplotlib Figure (reused by CLI and GUI)."""
     active_names = [row.asset for row in report.allocations]
     active_w = [row.weight for row in report.allocations]
     active_ret = [row.expected_return * 100.0 for row in report.allocations]
     active_vol = [row.volatility * 100.0 for row in report.allocations]
     colors = plt.cm.tab20(np.linspace(0, 0.9, max(len(active_names), 1)))
 
-    fig, axes = plt.subplots(2, 2, figsize=(15, 11))
+    fig, axes = plt.subplots(2, 2, figsize=figsize)
     fig.suptitle(
-        "Portfolio Optimization — Revised Simplex (Wolfe QP) + PCA Factor Risk",
-        fontsize=15,
+        f"Minimum-Risk Portfolio — Revised Simplex (Wolfe QP) + PCA  "
+        f"|  Risk: {report.achieved_volatility*100:.2f}% ({report.risk_explanation.risk_label})",
+        fontsize=13,
         fontweight="bold",
     )
 
@@ -86,17 +83,9 @@ def save_report_charts(
         lw=1.1,
         label=f"Target Return ({report.target_return*100:.1f}%)",
     )
-    if report.max_risk is not None:
-        ax2.axvline(
-            report.max_risk * 100.0,
-            color="steelblue",
-            linestyle="--",
-            lw=1.1,
-            label=f"Max Risk ({report.max_risk*100:.1f}%)",
-        )
-    ax2.set_xlabel("Annualised Volatility (%)")
+    ax2.set_xlabel("Annualised Volatility / Risk (%)")
     ax2.set_ylabel("Expected Return (%)")
-    ax2.set_title("Risk vs Return (Full Pool vs Optimal)", fontweight="bold")
+    ax2.set_title("Risk vs Return (Solver Minimized Risk)", fontweight="bold")
     ax2.legend(fontsize=8, loc="best")
     ax2.grid(True, alpha=0.3)
 
@@ -121,11 +110,9 @@ def save_report_charts(
         label=f"Chosen (Sharpe {report.sharpe_ratio:.2f})",
     )
     ax3.axhline(report.target_return * 100.0, color="crimson", linestyle="--", lw=1, alpha=0.8)
-    if report.max_risk is not None:
-        ax3.axvline(report.max_risk * 100.0, color="steelblue", linestyle="--", lw=1, alpha=0.8)
-    ax3.set_xlabel("Portfolio Volatility (%)")
+    ax3.set_xlabel("Portfolio Volatility / Risk (%)")
     ax3.set_ylabel("Expected Return (%)")
-    ax3.set_title("Efficient Frontier (Wolfe QP / Revised Simplex)", fontweight="bold")
+    ax3.set_title("Efficient Frontier (Min-Risk Curve)", fontweight="bold")
     ax3.legend(fontsize=8)
     ax3.grid(True, alpha=0.3)
 
@@ -157,6 +144,20 @@ def save_report_charts(
     ax4.grid(True, axis="y", alpha=0.3)
 
     plt.tight_layout(rect=[0, 0, 1, 0.96])
+    return fig
+
+
+def save_report_charts(
+    report: PortfolioReport,
+    stats: MarketStats,
+    output_dir: Path | str = "outputs",
+) -> Path:
+    """Generate and save a 2x2 summary dashboard to `outputs/portfolio_dashboard.png`."""
+    out_path = Path(output_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+    save_file = out_path / "portfolio_dashboard.png"
+
+    fig = build_report_figure(report, stats)
     fig.savefig(save_file, dpi=150, bbox_inches="tight")
     plt.close(fig)
     return save_file

@@ -40,12 +40,25 @@ class AllocationRow:
 
 
 @dataclass
+class RiskExplanation:
+    """Plain-English interpretation of the minimized portfolio risk."""
+
+    risk_label: str  # "Low" | "Moderate" | "High"
+    portfolio_vol: float
+    weighted_avg_asset_vol: float
+    min_single_asset_vol: float
+    diversification_benefit_pct: float  # % risk reduced vs weighted avg single-asset vol
+    expected_gain_rs: float
+    one_sigma_swing_rs: float  # approx ±1 std-dev annual swing on budget
+    explanation: str
+
+
+@dataclass
 class PortfolioReport:
     """Complete optimization report returned by `run_optimization`."""
 
     budget: float
     target_return: float
-    max_risk: Optional[float]
     max_weight: float
     risk_free_rate: float
     pca: PCARiskResult
@@ -60,8 +73,8 @@ class PortfolioReport:
     sharpe_ratio: float
     leftover_cash: float
     meets_target: bool
-    meets_risk_budget: bool
     feasible_return_range: tuple[float, float]
+    risk_explanation: RiskExplanation
 
 
 def solve_markowitz_scipy(
@@ -179,11 +192,57 @@ def _build_discrete_allocations(
     return rows, float(budget - total_spent)
 
 
+def _explain_risk(
+    weights: np.ndarray,
+    asset_vols: np.ndarray,
+    portfolio_vol: float,
+    achieved_return: float,
+    budget: float,
+) -> RiskExplanation:
+    """Build a plain-English explanation of what the minimized risk means."""
+    weighted_avg_vol = float(np.dot(weights, asset_vols))
+    min_single_vol = float(np.min(asset_vols[weights > 1e-4])) if np.any(weights > 1e-4) else float(np.min(asset_vols))
+    div_reduction = (
+        max(0.0, (weighted_avg_vol - portfolio_vol) / weighted_avg_vol * 100.0)
+        if weighted_avg_vol > 0
+        else 0.0
+    )
+    one_sigma_rs = portfolio_vol * budget
+    expected_gain_rs = achieved_return * budget
+
+    if portfolio_vol < 0.12:
+        label = "Low"
+    elif portfolio_vol < 0.20:
+        label = "Moderate"
+    else:
+        label = "High"
+
+    explanation = (
+        f"Risk Level: {label} ({portfolio_vol*100:.2f}% annual volatility).\n"
+        f"Because the solver minimizes variance (w^T Sigma w), this is the lowest\n"
+        f"achievable risk for your target return. On Rs {budget:,.0f}, the expected\n"
+        f"annual gain is ~Rs {expected_gain_rs:,.0f} with a typical 1-year swing\n"
+        f"of about +/- Rs {one_sigma_rs:,.0f} (1 std. dev.).\n"
+        f"Diversification cut volatility by {div_reduction:.1f}% vs the weighted\n"
+        f"average single-asset volatility ({weighted_avg_vol*100:.2f}%)."
+    )
+
+    return RiskExplanation(
+        risk_label=label,
+        portfolio_vol=portfolio_vol,
+        weighted_avg_asset_vol=weighted_avg_vol,
+        min_single_asset_vol=min_single_vol,
+        diversification_benefit_pct=div_reduction,
+        expected_gain_rs=expected_gain_rs,
+        one_sigma_swing_rs=one_sigma_rs,
+        explanation=explanation,
+    )
+
+
 def run_optimization(
     stats: MarketStats,
     budget: float = 100000.0,
     target_return: float = 0.18,
-    max_risk: Optional[float] = 0.22,
     max_weight: float = 0.25,
     top_k: int = 12,
     risk_free_rate: float = 0.065,
@@ -192,7 +251,12 @@ def run_optimization(
     must_include: Optional[list[str]] = None,
     benchmark_naive: bool = True,
 ) -> PortfolioReport:
-    """Run the full portfolio optimization pipeline."""
+    """Run the full minimum-risk portfolio optimization pipeline.
+
+    You only specify budget, target return, and per-asset cap. The solver
+    minimizes portfolio risk (w^T Sigma w) automatically and explains the
+    resulting minimized risk in plain English.
+    """
     # 1. ML Step: PCA Factor Risk Model on the full candidate pool
     pca_res = fit_pca_covariance(
         stats.daily_returns,
@@ -200,14 +264,13 @@ def run_optimization(
         variance_threshold=pca_variance_threshold,
     )
 
-    # 2. DSA Step: Select best subset of K stocks using heap + greedy swap search
+    # 2. DSA Step: Select lowest-risk feasible subset of K stocks using heap + 1-swap search
     selection = select_best_subset(
         assets=stats.assets,
         expected_returns=stats.expected_returns,
         cov_matrix=pca_res.cov_pca,
         ann_volatility=stats.ann_volatility,
         target_return=target_return,
-        max_risk=max_risk,
         max_weight=max_weight,
         top_k=top_k,
         risk_free_rate=risk_free_rate,
@@ -281,10 +344,17 @@ def run_optimization(
         budget=budget,
     )
 
+    risk_info = _explain_risk(
+        weights=w_opt,
+        asset_vols=sub_vol,
+        portfolio_vol=opt_vol,
+        achieved_return=opt_ret,
+        budget=budget,
+    )
+
     return PortfolioReport(
         budget=budget,
         target_return=target_return,
-        max_risk=max_risk,
         max_weight=max_weight,
         risk_free_rate=risk_free_rate,
         pca=pca_res,
@@ -299,6 +369,6 @@ def run_optimization(
         sharpe_ratio=sharpe,
         leftover_cash=leftover_cash,
         meets_target=opt_ret >= target_return - 1e-4,
-        meets_risk_budget=max_risk is None or opt_vol <= max_risk + 1e-4,
         feasible_return_range=r_range,
+        risk_explanation=risk_info,
     )

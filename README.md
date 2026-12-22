@@ -1,6 +1,8 @@
 # Portfolio Optimization (Revised Simplex + Wolfe QP + PCA + Heap Selector)
 
-An Operations Research, Algorithms (DSA), and ML-backed portfolio optimization engine that automatically selects the best combination of stocks from a **45-asset NSE pool + Gold ETF (`GOLDBEES.NS`)** to meet a target return within a risk (volatility) budget.
+An Operations Research, Algorithms (DSA), and ML-backed portfolio optimization engine that automatically selects the best combination of stocks from a **45-asset NSE pool + Gold ETF (`GOLDBEES.NS`)** to **minimize portfolio risk** while meeting your target return.
+
+> **Why you don't enter a "Max Risk" input:** Minimizing risk ($w^\top \Sigma w$) is the solver's *job*. You only provide your **Budget**, **Target Return**, and **Max Weight per Asset**—the Revised Simplex (Wolfe QP) solver finds the lowest possible volatility and explains what that risk means in plain English (in ₹ terms and diversification benefit).
 
 ---
 
@@ -171,11 +173,11 @@ pip install -r requirements.txt
 ```bash
 python gui.py
 ```
-1. Fill in your **Budget**, **Target Return (%)**, **Max Risk / Volatility (%)**, **Max Weight / Asset (%)**, **Top K** assets to select from the 45-asset pool, and **Risk-Free Rate (%)**.
+1. Fill in your **Budget**, **Target Return (%)**, **Max Weight / Asset (%)**, **Top K** assets to select from the 45-asset pool, and **Risk-Free Rate (%)**.
 2. Choose a **Lookback Period** (`6mo`, `12mo`, `2y`, `5y`).
 3. Leave **"Use synthetic data (offline demo)"** checked to test instantly without internet, or **uncheck it** to download live NSE market prices (automatically cached in `data/prices_cache.csv`).
-4. Click **Run Optimization** to view the summary metrics, solver parity, and whole-share allocation table.
-5. Click **Open Saved Dashboard Chart** to view the generated 4-panel matplotlib dashboard (`outputs/portfolio_dashboard.png`).
+4. Click **Minimize Risk & Optimize** to view the **plain-English risk explanation**, solver summary, and whole-share allocation table right inside the **Results & Risk Explanation** tab.
+5. Switch to the **Dashboard Graphs** tab to view the embedded 4-panel matplotlib charts inside the app (or click **Open PNG Dashboard**).
 
 ### Option 2: Command Line (`main.py`)
 ```bash
@@ -183,7 +185,7 @@ python gui.py
 python main.py --synthetic
 
 # Live NSE market data with custom inputs
-python main.py --budget 100000 --target-return 0.18 --max-risk 0.22 --max-weight 0.25 --top-k 12 --period 12mo
+python main.py --budget 100000 --target-return 0.18 --max-weight 0.25 --top-k 12 --period 12mo
 
 # Force fresh download (ignore cached CSV)
 python main.py --refresh
@@ -196,7 +198,6 @@ python main.py --synthetic --no-plots
 | :--- | :---: | :--- |
 | `--budget` | `100000` | Total investment amount in Rs |
 | `--target-return` | `0.18` | Minimum expected annual return (`0.18` = 18%) |
-| `--max-risk` | `0.22` | Maximum annual volatility budget (`0.22` = 22%) |
 | `--max-weight` | `0.25` | Cap on any single asset (`0.25` = 25%) |
 | `--top-k` | `12` | Number of assets chosen from the 45-asset pool |
 | `--risk-free` | `0.065` | Risk-free rate used for Sharpe ratio (`0.065` = 6.5%) |

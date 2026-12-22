@@ -25,7 +25,7 @@ class SubsetSelectionResult:
     expected_return: float
     volatility: float
     sharpe: float
-    meets_target_and_risk: bool
+    meets_target: bool
     candidates_evaluated: int
 
 
@@ -33,20 +33,14 @@ def _score_candidate_heap(
     expected_returns: np.ndarray,
     ann_volatility: np.ndarray,
     risk_free_rate: float,
-    max_risk: Optional[float],
 ) -> list[int]:
-    """Rank all assets using a max-heap keyed by risk-adjusted return score."""
+    """Rank all assets using a max-heap keyed by risk-adjusted return (Sharpe ratio)."""
     heap: list[tuple[float, int]] = []
     for i in range(len(expected_returns)):
         vol = max(float(ann_volatility[i]), 1e-6)
         sharpe = (float(expected_returns[i]) - risk_free_rate) / vol
-        # Slight bonus for assets that individually sit within the risk budget
-        risk_penalty = 0.0
-        if max_risk is not None and vol > max_risk:
-            risk_penalty = 0.35 * (vol - max_risk) / max(max_risk, 1e-6)
-        score = sharpe - risk_penalty
-        # Python's heapq is a min-heap, so negate score to pop best first
-        heapq.heappush(heap, (-score, i))
+        # Python's heapq is a min-heap, so negate score to pop highest Sharpe first
+        heapq.heappush(heap, (-sharpe, i))
 
     ranked: list[int] = []
     while heap:
@@ -61,27 +55,26 @@ def select_best_subset(
     cov_matrix: np.ndarray,
     ann_volatility: np.ndarray,
     target_return: float,
-    max_risk: Optional[float] = None,
     max_weight: float = 0.25,
     top_k: int = 12,
     risk_free_rate: float = 0.065,
     must_include: Optional[list[str]] = None,
     use_swap_search: bool = True,
 ) -> SubsetSelectionResult:
-    """Select the best subset of `top_k` assets from a large pool.
+    """Select the lowest-risk feasible subset of `top_k` assets from a large pool.
 
-    1. Ranks the full pool via a max-heap (`heapq`) by risk-adjusted return.
+    1. Ranks the full pool via a max-heap (`heapq`) by risk-adjusted return (Sharpe).
     2. Ensures `must_include` assets (e.g. Gold) are preserved in the subset.
     3. Ensures feasibility by including high-return assets if needed to clear
        `target_return` under `max_weight`.
-    4. Optionally performs 1-for-1 greedy swap local search using the Wolfe QP
-       solver to lower portfolio volatility while meeting `target_return`.
+    4. Optionally performs 1-for-1 greedy swap local search using Wolfe QP to
+       minimize portfolio volatility while still meeting `target_return`.
     """
     n_total = len(assets)
     k = max(2, min(int(top_k), n_total))
     must_include = must_include or []
 
-    ranked = _score_candidate_heap(expected_returns, ann_volatility, risk_free_rate, max_risk)
+    ranked = _score_candidate_heap(expected_returns, ann_volatility, risk_free_rate)
 
     selected: list[int] = []
     for name in must_include:
@@ -169,9 +162,7 @@ def select_best_subset(
                 best_vol = best_trial_vol
                 best_ret = best_trial_ret
 
-    meets = ok and (best_ret >= target_return - 1e-4) and (
-        max_risk is None or best_vol <= max_risk + 1e-4
-    )
+    meets = ok and (best_ret >= target_return - 1e-4)
     sharpe = (best_ret - risk_free_rate) / best_vol if (ok and best_vol > 0) else 0.0
 
     return SubsetSelectionResult(
@@ -180,6 +171,6 @@ def select_best_subset(
         expected_return=best_ret if ok else 0.0,
         volatility=best_vol if ok else float("inf"),
         sharpe=sharpe,
-        meets_target_and_risk=meets,
+        meets_target=meets,
         candidates_evaluated=evaluated,
     )

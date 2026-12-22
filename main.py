@@ -25,15 +25,17 @@ def print_report(report: PortfolioReport, n_pool: int) -> None:
     print(f" Target Return          : {report.target_return*100:>11.2f}%")
     print(f" Achieved Return        : {report.achieved_return*100:>11.2f}%  "
           f"({'MET' if report.meets_target else 'NOT MET'})")
-    if report.max_risk is not None:
-        print(f" Max Risk Budget (Vol)  : {report.max_risk*100:>11.2f}%")
-    print(f" Achieved Volatility    : {report.achieved_volatility*100:>11.2f}%  "
-          f"({'WITHIN RISK' if report.meets_risk_budget else 'EXCEEDS RISK'})")
+    print(f" Minimized Risk (Vol)   : {report.achieved_volatility*100:>11.2f}%  "
+          f"({report.risk_explanation.risk_label} Risk)")
     print(f" Portfolio Variance     : {report.achieved_variance:>12.6f}")
     print(f" Sharpe Ratio           : {report.sharpe_ratio:>12.4f}")
     print(f" Leftover Cash (Shares) : Rs {report.leftover_cash:>12,.2f}")
     print(f" Feasible Return Range  : [{report.feasible_return_range[0]*100:.2f}%, "
           f"{report.feasible_return_range[1]*100:.2f}%]")
+    print("-" * 74)
+    print(" What Your Minimized Risk Means:")
+    for line in report.risk_explanation.explanation.splitlines():
+        print(f"   {line}")
     print("-" * 74)
     print(" PCA Factor Risk Model:")
     cum_kept = report.pca.cumulative_variance_ratio[report.pca.n_components - 1] * 100.0
@@ -76,7 +78,6 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--budget", type=float, default=100000.0, help="Total investment budget (Rs)")
     parser.add_argument("--target-return", type=float, default=0.18, help="Min annual return (e.g. 0.18 = 18%)")
-    parser.add_argument("--max-risk", type=float, default=0.22, help="Max annual volatility budget (e.g. 0.22 = 22%)")
     parser.add_argument("--max-weight", type=float, default=0.25, help="Max weight per asset (e.g. 0.25 = 25%)")
     parser.add_argument("--top-k", type=int, default=12, help="Number of assets selected from the pool")
     parser.add_argument("--risk-free", type=float, default=0.065, help="Annual risk-free rate")
@@ -105,7 +106,6 @@ def main() -> None:
         stats=stats,
         budget=args.budget,
         target_return=args.target_return,
-        max_risk=args.max_risk,
         max_weight=args.max_weight,
         top_k=args.top_k,
         risk_free_rate=args.risk_free,
